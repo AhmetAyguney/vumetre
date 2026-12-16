@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<title>16x8 Evrensel VU Metre</title>
+<script>
+  // ================= BURAYA KENDİ BİLGİLERİNİZİ YAZIN =================
+  const GITHUB_PAGES_URL  = "https://github.com/AhmetAyguney/vumetre";
+  const SPOTIFY_CLIENT_ID = "2d0825670aec4853adcc54394cae684c";
+
+  // Masaüstünden (file://) çift tıklanınca internet varsa otomatik GitHub Pages'e geçer
+  if (window.location.protocol === 'file:' && navigator.onLine && !GITHUB_PAGES_URL.includes('KULLANICIADIN')) {
+    window.location.replace(GITHUB_PAGES_URL);
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body { background:#0d1117; color:#e6edf3; font-family:system-ui,-apple-system,sans-serif; margin:0; padding:16px; display:flex; justify-content:center; align-items:center; min-height:100vh; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:16px; padding:20px; width:100%; max-width:460px; box-shadow:0 12px 32px rgba(0,0,0,0.55); }
+  h2 { margin:0 0 10px 0; font-size:1.25rem; text-align:center; }
+  .host-row { display:flex; gap:6px; margin-bottom:10px; }
+  input[type=text] { flex:1; background:#0d1117; color:#e6edf3; border:1px solid #30363d; border-radius:8px; padding:9px 10px; font-size:0.86rem; font-weight:600; min-width:0; }
+  .status { text-align:center; font-size:0.84rem; margin-bottom:12px; padding:8px; border-radius:8px; background:#0d1117; color:#8b949e; border:1px solid #21262d; }
+  .status.ok { color:#3fb950; border-color:#238636; }
+  .status.err { color:#f85149; border-color:#da3633; }
+  .track-box { background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:9px; margin-bottom:12px; text-align:center; display:none; }
+  .track-title { font-weight:700; font-size:0.9rem; color:#1db954; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .track-artist { font-size:0.78rem; color:#8b949e; margin-top:2px; }
+  .matrix { display:grid; grid-template-columns:repeat(16, 1fr); gap:4px; background:#090b0e; padding:12px; border-radius:10px; border:1px solid #21262d; margin-bottom:14px; }
+  .col { display:flex; flex-direction:column-reverse; gap:4px; }
+  .led { width:100%; aspect-ratio:1; border-radius:3px; background:#1c2128; }
+  .led.on { background:#58a6ff; box-shadow:0 0 6px #58a6ff; }
+  .led.top.on { background:#f85149; box-shadow:0 0 6px #f85149; }
+
+  .tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:12px; }
+  .tab-btn { background:#0d1117; color:#8b949e; border:1px solid #30363d; padding:9px 4px; border-radius:8px; font-weight:600; font-size:0.8rem; cursor:pointer; }
+  .tab-btn.active { background:#1f6feb; color:#fff; border-color:#1f6feb; }
+  .tab-btn.sp.active { background:#1db954; border-color:#1db954; }
+  .tab-btn.yt.active { background:#ff0033; border-color:#ff0033; }
+
+  .panel { display:none; background:#0d1117; border:1px solid #21262d; border-radius:10px; padding:12px; margin-bottom:12px; }
+  .panel.active { display:block; }
+
+  button, label.file-btn { background:#1f6feb; color:#fff; border:none; padding:11px 10px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; text-align:center; }
+  button.wifi { background:#8957e5; }
+  button.green { background:#238636; }
+  button.spotify { background:#1db954; width:100%; font-weight:700; }
+  button.yt { background:#ff0033; font-weight:700; }
+  button.stop { background:#da3633; width:100%; margin-top:6px; }
+  label.file-btn { background:#30363d; display:block; width:100%; margin-top:8px; }
+  input[type=file] { display:none; }
+
+  .row-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .paste-row { display:flex; gap:6px; margin-top:6px; }
+  .hint { font-size:0.78rem; color:#8b949e; margin:0 0 8px 0; line-height:1.4; }
+
+  .yt-wrap { margin-top:10px; border-radius:8px; overflow:hidden; display:none; }
+  .yt-wrap iframe { width:100%; height:180px; border:0; display:block; }
+
+  .agc-row { display:flex; justify-content:space-between; align-items:center; background:#0d1117; padding:9px 12px; border-radius:8px; border:1px solid #21262d; margin-top:10px; font-size:0.84rem; }
+  .agc-row input[type=checkbox] { width:18px; height:18px; accent-color:#238636; cursor:pointer; }
+  .slider-box { margin-top:12px; }
+  .slider-box label { display:flex; justify-content:space-between; font-size:0.84rem; color:#8b949e; margin-bottom:4px; }
+  input[type=range] { width:100%; accent-color:#58a6ff; }
+  audio { width:100%; margin-top:10px; height:36px; display:none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>16x8 Evrensel VU Metre</h2>
+
+  <div class="host-row">
+    <input type="text" id="hostInput" value="vumetre.local" placeholder="vumetre.local veya IP adresi">
+    <button class="wifi" onclick="connectWiFi(true)">Wi-Fi Bağlan</button>
+    <button onclick="connectUSB()">USB Bağlan</button>
+  </div>
+
+  <div id="st" class="status">Otomatik bağlantı başlatılıyor...</div>
+
+  <div id="trackBox" class="track-box">
+    <div id="trackTitle" class="track-title">Şarkı bekleniyor...</div>
+    <div id="trackArtist" class="track-artist">Spotify'dan müzik başlatın</div>
+  </div>
+
+  <div class="matrix" id="mat"></div>
+
+  <!-- PLATFORM SEKMELERİ -->
+  <div class="tabs">
+    <button class="tab-btn sp active" onclick="switchTab('sp', this)">Spotify</button>
+    <button class="tab-btn yt" onclick="switchTab('yt', this)">YouTube Music</button>
+    <button class="tab-btn" onclick="switchTab('gen', this)">PC / Mikrofon</button>
+  </div>
+
+  <!-- 1. SPOTIFY PANELİ (OTOMATİK BAĞLANTI & TOKEN YENİLEME) -->
+  <div id="panel-sp" class="panel active">
+    <p class="hint">Bir kez bağlandıktan sonra sayfa her açıldığında Spotify hesabınıza otomatik bağlanır:</p>
+    <button id="spBtn" class="spotify" onclick="loginSpotify()">Spotify Hesabını Bağla</button>
+  </div>
+
+  <!-- 2. YOUTUBE MUSIC PANELİ -->
+  <div id="panel-yt" class="panel">
+    <p class="hint">YouTube veya YouTube Music uygulamasından şarkı/liste linkini <b>Paylaş &rarr; Kopyala</b> deyip yapıştırın:</p>
+    <div class="paste-row">
+      <input type="text" id="ytUrlInput" placeholder="https://music.youtube.com/watch?v=...">
+      <button class="yt" onclick="startYouTubeMusic()">Oynat & Yak</button>
+    </div>
+    <div id="ytWrap" class="yt-wrap">
+      <div id="ytPlayer"></div>
+    </div>
+  </div>
+
+  <!-- 3. PC SİSTEM SESİ / MİKROFON / MP3 PANELİ -->
+  <div id="panel-gen" class="panel">
+    <div class="row-2">
+      <button class="green" onclick="startSys()">PC Sistem Sesi</button>
+      <button class="green" onclick="startMic()">Telefon / PC Mikrofon</button>
+    </div>
+    <label class="file-btn">
+      Cihazdan Müzik Seç (MP3 / M4A / WAV)
+      <input type="file" accept="audio/*" onchange="playFile(this)">
+    </label>
+    <audio id="player" controls></audio>
+  </div>
+
+  <button class="stop" onclick="stopAll()">Durdur / LED'leri Sıfırla</button>
+
+  <div class="agc-row">
+    <span><b>Otomatik Ses Ayarı (AGC)</b></span>
+    <input type="checkbox" id="agcToggle" checked>
+  </div>
+
+  <div class="slider-box">
+    <label><span>Hassasiyet (Varsayılan: 1.0)</span><span id="gVal">1.0</span></label>
+    <input type="range" id="gain" min="0.4" max="2.2" step="0.05" value="1.0" oninput="gVal.innerText=this.value">
+  </div>
+  <div class="slider-box">
+    <label><span>LED Parlaklığı (Manuel)</span><span id="bVal">5</span></label>
+    <input type="range" id="bri" min="0" max="15" step="1" value="5" oninput="sendBri(this.value)">
+  </div>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const REDIRECT_URI = (window.location.protocol === 'file:')
+  ? GITHUB_PAGES_URL
+  : (window.location.origin + window.location.pathname);
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('panel-' + id).classList.add('active');
+}
+
+const mat = document.getElementById('mat');
+const cells = [];
+for (let c = 0; c < 16; c++) {
+  const col = document.createElement('div'); col.className = 'col'; cells[c] = [];
+  for (let r = 0; r < 8; r++) {
+    const d = document.createElement('div');
+    d.className = 'led' + (r >= 6 ? ' top' : '');
+    col.appendChild(d); cells[c][r] = d;
+  }
+  mat.appendChild(col);
+}
+
+const hostInput = document.getElementById('hostInput');
+const savedHost = localStorage.getItem('vu_host');
+if (savedHost) hostInput.value = savedHost;
+
+const wBlob = new Blob([`let t=null;self.onmessage=e=>{if(e.data==='start'){if(t)clearInterval(t);t=setInterval(()=>self.postMessage(1),33);}else{if(t)clearInterval(t);t=null;}};`], { type: 'application/javascript' });
+const bgWorker = new Worker(URL.createObjectURL(wBlob));
+let mode = 'none';
+bgWorker.onmessage = () => {
+  if (mode === 'audio') processAudioFrame();
+  else if (mode === 'spotify') renderBeatFrame(isPlaying, trackTempo, trackEnergy);
+  else if (mode === 'youtube') renderBeatFrame(ytPlaying, 124, 0.82);
+};
+
+let ws = null, port = null, writer = null, isSending = false;
+let wifiReconnectTimer = null;
+
+function setStatus(msg, cls = '') {
+  const s = document.getElementById('st');
+  s.innerText = msg; s.className = 'status ' + cls;
+}
+
+// ================= OTOMATİK WI-FI BAĞLANTI & YENİDEN BAĞLANMA =================
+function connectWiFi(manual = false) {
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
+    if (!manual) return;
+    try { ws.close(); } catch (_) {}
+  }
+  let host = hostInput.value.trim() || 'vumetre.local';
+  host = host.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  hostInput.value = host;
+  localStorage.setItem('vu_host', host);
+
+  if (manual) setStatus(host + ' adresine bağlanılıyor...');
+  try {
+    ws = new WebSocket('ws://' + host + ':81/');
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      setStatus('Kablosuz Bağlı (' + host + ')! Müzik bekleniyor.', 'ok');
+    };
+    ws.onerror = () => {
+      if (manual) setStatus('Bağlanamadı (' + host + '): Telefon ve kart aynı Wi-Fi ağında olmalı.', 'err');
+    };
+    ws.onclose = () => {
+      if (!writer) setStatus('Kart aranıyor (' + host + ')...');
+    };
+  } catch (_) {}
+}
+
+function startAutoWiFiLoop() {
+  connectWiFi(false);
+  if (wifiReconnectTimer) clearInterval(wifiReconnectTimer);
+  wifiReconnectTimer = setInterval(() => {
+    if (!writer && (!ws || ws.readyState === 3)) {
+      connectWiFi(false);
+    }
+  }, 3500);
+}
+
+async function openSerial(selectedPort) {
+  try {
+    if (writer) { try { writer.releaseLock(); } catch (_) {} writer = null; }
+    if (selectedPort.readable || selectedPort.writable) { try { await selectedPort.close(); } catch (_) {} }
+    await selectedPort.open({ baudRate: 115200 });
+    port = selectedPort;
+    writer = port.writable.getWriter();
+    setStatus('USB Bağlı (115200 baud)!', 'ok');
+  } catch (e) {
+    setStatus('USB Hatası (' + e.name + '): Arduino IDE açıksa kapatın.', 'err');
+  }
+}
+
+async function connectUSB() {
+  if (!('serial' in navigator)) return setStatus('USB modu yalnızca bilgisayarda Chrome/Edge ile çalışır.', 'err');
+  try {
+    const sel = await navigator.serial.requestPort();
+    await openSerial(sel);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') setStatus('USB Hatası: ' + e.message, 'err');
+  }
+}
+
+async function sendFrame(arr) {
+  if (!document.hidden) {
+    for (let c = 0; c < 16; c++) {
+      for (let r = 0; r < 8; r++) {
+        cells[c][r].classList.toggle('on', arr[c] > r);
+      }
+    }
+  }
+  if (ws && ws.readyState === 1 && ws.bufferedAmount === 0) {
+    ws.send(arr);
+  }
+  if (writer && !isSending) {
+    isSending = true;
+    try {
+      const pkt = new Uint8Array(17);
+      pkt[0] = 0xAA; pkt.set(arr, 1);
+      await writer.write(pkt);
+    } catch (_) { writer = null; }
+    finally { isSending = false; }
+  }
+}
+
+async function sendBri(v) {
+  document.getElementById('bVal').innerText = v;
+  const cmd = new Uint8Array([0xBB, parseInt(v)]);
+  if (ws && ws.readyState === 1) ws.send(cmd);
+  if (writer && !isSending) {
+    isSending = true;
+    try { await writer.write(cmd); } catch (_) {}
+    finally { isSending = false; }
+  }
+}
+
+// ================= ORTAK DURDURMA =================
+let audioCtx, analyser, srcNode, stream;
+let cur = new Float32Array(16);
+let rollingPeak = 0.15;
+
+async function stopAll() {
+  mode = 'none';
+  isPlaying = false;
+  ytPlaying = false;
+  if (pollTimer) clearInterval(pollTimer);
+  bgWorker.postMessage('stop');
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById('player').pause();
+  if (ytPlayer && ytPlayer.pauseVideo) try { ytPlayer.pauseVideo(); } catch (_) {}
+  cur.fill(0);
+  rollingPeak = 0.15;
+  await sendFrame(new Uint8Array(16));
+  setStatus('Durduruldu ve LED\'ler sıfırlandı.');
+}
+
+// ================= YOUTUBE MUSIC OYNATICI =================
+let ytPlayer = null, ytPlaying = false, ytReady = false;
+function onYouTubeIframeAPIReady() { ytReady = true; }
+
+function extractYouTubeId(url) {
+  const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function extractPlaylistId(url) {
+  const m = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+async function startYouTubeMusic() {
+  const raw = document.getElementById('ytUrlInput').value.trim();
+  const vidId = extractYouTubeId(raw);
+  const listId = extractPlaylistId(raw);
+  if (!vidId && !listId) {
+    return setStatus('Geçerli bir YouTube / YouTube Music linki yapıştırın.', 'err');
+  }
+  await stopAll();
+  document.getElementById('trackBox').style.display = 'none';
+  document.getElementById('ytWrap').style.display = 'block';
+  mode = 'youtube';
+  bgWorker.postMessage('start');
+
+  if (ytPlayer && ytPlayer.loadVideoById) {
+    if (listId && !vidId) ytPlayer.loadPlaylist({ list: listId, listType: 'playlist' });
+    else ytPlayer.loadVideoById(vidId);
+  } else if (ytReady) {
+    const pVars = { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin };
+    if (listId) { pVars.listType = 'playlist'; pVars.list = listId; }
+    ytPlayer = new YT.Player('ytPlayer', {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: vidId || '',
+      playerVars: pVars,
+      events: {
+        onReady: e => e.target.playVideo(),
+        onStateChange: e => {
+          ytPlaying = (e.data === YT.PlayerState.PLAYING);
+          if (ytPlaying) setStatus('YouTube Music Çalıyor!', 'ok');
+        },
+        onError: e => setStatus('YouTube Video Hatası (' + e.data + '): Bu parça dış gömmeye kapalı olabilir.', 'err')
+      }
+    });
+  }
+  setStatus('YouTube Music başlatılıyor...', 'ok');
+}
+
+// ================= PC SİSTEM SESİ / MİKROFON / MP3 =================
+function initAudio(node, isFile) {
+  mode = 'none';
+  if (pollTimer) clearInterval(pollTimer);
+  bgWorker.postMessage('stop');
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  analyser.smoothingTimeConstant = 0.45;
+  if (isFile) {
+    if (!srcNode) {
+      srcNode = audioCtx.createMediaElementSource(node);
+      srcNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+    }
+  } else {
+    audioCtx.createMediaStreamSource(node).connect(analyser);
+  }
+  rollingPeak = 0.15;
+  mode = 'audio';
+  bgWorker.postMessage('start');
+}
+
+async function startSys() {
+  try {
+    await stopAll();
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    if (stream.getAudioTracks().length === 0) {
+      setStatus('Hata: "Sistem sesini paylaş" kutucuğunu işaretleyin!', 'err');
+      stream.getTracks().forEach(t => t.stop()); return;
+    }
+    setStatus('PC Sesi Aktif!', 'ok');
+    initAudio(stream, false);
+  } catch (e) { setStatus('PC sistem sesi yalnızca bilgisayarda desteklenir.', 'err'); }
+}
+
+async function startMic() {
+  try {
+    await stopAll();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    setStatus('Mikrofon Aktif! Ortam sesini LED\'lere gönderiyor.', 'ok');
+    initAudio(stream, false);
+  } catch (e) { setStatus('Mikrofon izni alınamadı: ' + e.message, 'err'); }
+}
+
+function playFile(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const p = document.getElementById('player');
+  p.style.display = 'block';
+  p.src = URL.createObjectURL(inp.files[0]);
+  p.play();
+  setStatus('Dosya Oynatılıyor: ' + inp.files[0].name, 'ok');
+  initAudio(p, true);
+}
+
+function processAudioFrame() {
+  if (!analyser) return;
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+
+  const gain = parseFloat(document.getElementById('gain').value) || 1.0;
+  const useAGC = document.getElementById('agcToggle').checked;
+  const out = new Uint8Array(16);
+  const edges = [2, 3, 4, 6, 8, 11, 15, 20, 28, 38, 52, 72, 100, 140, 200, 280, 380];
+
+  let bandVals = new Float32Array(16);
+  let frameMax = 0;
+
+  for (let i = 0; i < 16; i++) {
+    let sum = 0, cnt = 0;
+    for (let b = edges[i]; b < edges[i + 1]; b++) { sum += data[b]; cnt++; }
+    let avg = cnt ? (sum / cnt) / 255.0 : 0;
+    let weighted = avg * (0.90 + i * 0.025);
+    bandVals[i] = weighted;
+    if (weighted > frameMax) frameMax = weighted;
+  }
+
+  if (useAGC) {
+    if (frameMax > rollingPeak) rollingPeak = rollingPeak * 0.65 + frameMax * 0.35;
+    else rollingPeak = Math.max(0.035, rollingPeak * 0.992);
+  } else {
+    rollingPeak = 0.75;
+  }
+
+  for (let i = 0; i < 16; i++) {
+    let val = bandVals[i];
+    if (val < 0.015) val = 0;
+    else val = Math.pow(Math.max(0, (val / rollingPeak) * gain), 1.35) * 7.6;
+
+    let target = Math.min(8, Math.max(0, val));
+    cur[i] = target > cur[i] ? cur[i] + (target - cur[i]) * 0.78 : Math.max(target, cur[i] - 0.38);
+    out[i] = Math.round(cur[i]);
+  }
+  sendFrame(out);
+}
+
+// ================= SPOTIFY OTOMATİK OTURUM VE REFRESH TOKEN =================
+let spToken = localStorage.getItem('sp_token') || '';
+let spRefreshToken = localStorage.getItem('sp_refresh_token') || '';
+let pollTimer = null, isPlaying = false, currentTrackId = '';
+let trackEnergy = 0.72, trackTempo = 122, phase = 0;
+
+function genRandomString(len) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let res = '';
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  for (let i = 0; i < len; i++) res += chars[arr[i] % chars.length];
+  return res;
+}
+
+async function sha256(plain) {
+  return await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
+}
+
+function base64urlencode(a) {
+  return btoa(String.fromCharCode.apply(null, new Uint8Array(a)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function loginSpotify() {
+  if (!SPOTIFY_CLIENT_ID || SPOTIFY_CLIENT_ID.includes('BURAYA_')) {
+    setStatus('Kod içindeki SPOTIFY_CLIENT_ID alanına kendi ID\'nizi ekleyin.', 'err');
+    return;
+  }
+  const verifier = genRandomString(64);
+  localStorage.setItem('sp_verifier', verifier);
+  const challenge = base64urlencode(await sha256(verifier));
+  const scope = 'user-read-currently-playing user-read-playback-state';
+  const url = 'https://accounts.spotify.com/authorize?response_type=code'
+    + '&client_id=' + encodeURIComponent(SPOTIFY_CLIENT_ID)
+    + '&scope=' + encodeURIComponent(scope)
+    + '&redirect_uri=' + encodeURIComponent(REDIRECT_URI)
+    + '&code_challenge_method=S256'
+    + '&code_challenge=' + challenge;
+  window.location.href = url;
+}
+
+async function refreshSpotifyToken() {
+  if (!spRefreshToken || !SPOTIFY_CLIENT_ID || SPOTIFY_CLIENT_ID.includes('BURAYA_')) return false;
+  try {
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: 'refresh_token',
+        refresh_token: spRefreshToken
+      })
+    });
+    const data = await res.json();
+    if (data.access_token) {
+      spToken = data.access_token;
+      localStorage.setItem('sp_token', spToken);
+      if (data.refresh_token) {
+        spRefreshToken = data.refresh_token;
+        localStorage.setItem('sp_refresh_token', spRefreshToken);
+      }
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function handleSpotifyRedirectIfPresent() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  if (!code) return false;
+
+  window.history.replaceState({}, document.title, REDIRECT_URI);
+  const verifier = localStorage.getItem('sp_verifier');
+  if (!verifier) return false;
+
+  try {
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: 'authorization_code',
+        code: code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: verifier
+      })
+    });
+    const data = await res.json();
+    if (data.access_token) {
+      spToken = data.access_token;
+      localStorage.setItem('sp_token', spToken);
+      if (data.refresh_token) {
+        spRefreshToken = data.refresh_token;
+        localStorage.setItem('sp_refresh_token', spRefreshToken);
+      }
+      startSpotifySync();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function startSpotifySync() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById('player').pause();
+  ytPlaying = false;
+  mode = 'spotify';
+  document.getElementById('spBtn').innerText = 'Spotify Bağlı (Otomatik Aktif)';
+  document.getElementById('trackBox').style.display = 'block';
+  bgWorker.postMessage('start');
+  if (pollTimer) clearInterval(pollTimer);
+  fetchCurrentlyPlaying();
+  pollTimer = setInterval(fetchCurrentlyPlaying, 1200);
+}
+
+async function fetchCurrentlyPlaying() {
+  if (!spToken || mode !== 'spotify') return;
+  try {
+    const res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+      headers: { 'Authorization': 'Bearer ' + spToken }
+    });
+    if (res.status === 401) {
+      const renewed = await refreshSpotifyToken();
+      if (!renewed) {
+        localStorage.removeItem('sp_token');
+        spToken = '';
+        document.getElementById('spBtn').innerText = 'Oturum Doldu - Tekrar Bağlan';
+        isPlaying = false;
+      }
+      return;
+    }
+    if (res.status === 204) {
+      isPlaying = false;
+      document.getElementById('trackTitle').innerText = 'Spotify Duraklatıldı';
+      return;
+    }
+    const data = await res.json();
+    if (data && data.item) {
+      isPlaying = data.is_playing;
+      document.getElementById('trackTitle').innerText = (isPlaying ? '▶ ' : '⏸ ') + data.item.name;
+      document.getElementById('trackArtist').innerText = data.item.artists.map(a => a.name).join(', ');
+      if (data.item.id !== currentTrackId) {
+        currentTrackId = data.item.id;
+        const pop = (data.item.popularity || 65) / 100.0;
+        trackEnergy = 0.55 + pop * 0.4;
+        trackTempo = 105 + ((data.item.duration_ms % 45000) / 1000.0);
+        try {
+          const fRes = await fetch('https://api.spotify.com/v1/audio-features/' + currentTrackId, {
+            headers: { 'Authorization': 'Bearer ' + spToken }
+          });
+          if (fRes.ok) {
+            const f = await fRes.json();
+            if (f.tempo) trackTempo = f.tempo;
+            if (f.energy) trackEnergy = f.energy;
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
+function renderBeatFrame(active, tempo, energy) {
+  const out = new Uint8Array(16);
+  if (!active) {
+    for (let i = 0; i < 16; i++) {
+      cur[i] = Math.max(0, cur[i] - 0.5);
+      out[i] = Math.round(cur[i]);
+    }
+    sendFrame(out);
+    return;
+  }
+  const gain = parseFloat(document.getElementById('gain').value) || 1.0;
+  const beatsPerSec = tempo / 60.0;
+  phase += 0.033 * beatsPerSec * Math.PI * 2;
+  const kick = Math.pow(Math.max(0, Math.sin(phase)), 3);
+  const snare = Math.pow(Math.max(0, Math.sin(phase * 0.5 + 1.5)), 4);
+  const hihat = Math.abs(Math.sin(phase * 2.0 + Math.random() * 0.6));
+
+  for (let i = 0; i < 16; i++) {
+    let bandEnergy = 0;
+    if (i < 5) bandEnergy = kick * (1.0 - i * 0.1) * energy;
+    else if (i < 11) bandEnergy = (snare * 0.75 + Math.random() * 0.35) * energy;
+    else bandEnergy = hihat * (0.65 + Math.random() * 0.35) * energy;
+
+    let target = Math.min(8, Math.max(0, bandEnergy * gain * 7.8));
+    cur[i] = target > cur[i] ? cur[i] + (target - cur[i]) * 0.72 : Math.max(target, cur[i] - 0.42);
+    out[i] = Math.round(cur[i]);
+  }
+  sendFrame(out);
+}
+
+window.addEventListener('load', async () => {
+  // 1. Sayfa açıldığı an arka planda otomatik Wi-Fi ve USB bağlantısını başlat
+  startAutoWiFiLoop();
+  if ('serial' in navigator) {
+    const ports = await navigator.serial.getPorts();
+    if (ports.length > 0) await openSerial(ports[0]);
+  }
+
+  // 2. Spotify oturumu varsa veya az önce onaylandıysa otomatik başlat
+  const redirected = await handleSpotifyRedirectIfPresent();
+  if (!redirected && SPOTIFY_CLIENT_ID && !SPOTIFY_CLIENT_ID.includes('BURAYA_')) {
+    if (spToken || spRefreshToken) {
+      if (!spToken && spRefreshToken) await refreshSpotifyToken();
+      if (spToken) startSpotifySync();
+    }
+  }
+});
+</script>
+</body>
+</html>
